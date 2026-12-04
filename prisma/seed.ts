@@ -2,14 +2,14 @@
  * Loads today's catalogue from the frontend data files into the database.
  * Safe to re-run: every row is upserted.
  *
- *   CATALOGUE_DIR=../car-configurator/src/data npm run db:seed
+ *   CATALOGUE_DIR=../frontend/src/data npm run db:seed
  */
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PrismaClient, Prisma } from '@prisma/client';
 
 const prisma = new PrismaClient();
-const dir = path.resolve(process.env.CATALOGUE_DIR ?? path.join(__dirname, '../../car-configurator/src/data'));
+const dir = path.resolve(process.env.CATALOGUE_DIR ?? path.join(__dirname, '../../frontend/src/data'));
 const cdn = process.env.CDN_BASE_URL ?? '';
 
 const load = (file: string) => import(pathToFileURL(path.join(dir, file)).href);

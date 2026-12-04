@@ -1,33 +1,32 @@
-import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { notImplemented } from '../../common/errors';
-import { AdminGuard } from './admin.guard';
+import type { Request } from 'express';
+import { AdminGuard, AdminRequest } from './admin.guard';
 import { LoginDto, RefreshDto } from './auth.dto';
+import { AuthService } from './auth.service';
 
-/**
- * TODO(auth): argon2id password check, 15-min access JWT, rotated 7-day refresh token stored
- * as a hash in refresh_token, 5 login tries per 15 min per IP and per account.
- */
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
+  constructor(private readonly auth: AuthService) {}
+
   @Post('login') @HttpCode(200)
-  login(@Body() _dto: LoginDto) {
-    throw notImplemented('Admin sign-in');
+  login(@Body() dto: LoginDto, @Req() req: Request) {
+    return this.auth.login(dto.email, dto.password, req.ip ?? '');
   }
 
   @Post('refresh') @HttpCode(200)
-  refresh(@Body() _dto: RefreshDto) {
-    throw notImplemented('Token refresh');
+  refresh(@Body() dto: RefreshDto) {
+    return this.auth.refresh(dto.refreshToken);
   }
 
   @Post('logout') @HttpCode(204)
-  logout(@Body() _dto: RefreshDto) {
-    throw notImplemented('Sign out');
+  logout(@Body() dto: RefreshDto) {
+    return this.auth.logout(dto.refreshToken);
   }
 
   @Get('me') @UseGuards(AdminGuard) @ApiBearerAuth()
-  me() {
-    throw notImplemented('Current user');
+  me(@Req() req: AdminRequest) {
+    return req.user;
   }
 }

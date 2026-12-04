@@ -1,8 +1,8 @@
 # modified-api
 
 Backend for **MODIFIED**, the car modification configurator. The frontend lives next to this folder in
-`../car-configurator`. The full design (data model, API contract, security, roadmap) is in
-`../car-configurator/docs/` (start with `README.md` and `04-api-reference.md`).
+`../frontend`. The full design (data model, API contract, security, roadmap) is in
+`../frontend/docs/` (start with `README.md` and `04-api-reference.md`).
 
 Stack: NestJS 10 · TypeScript (strict) · PostgreSQL 16 + Prisma · Redis + BullMQ · Swagger at `/docs`.
 
@@ -15,12 +15,13 @@ cp .env.example .env            # fill in values; never commit .env
 docker compose up -d            # PostgreSQL on 5432, Redis on 6379
 npm install
 npm run db:migrate              # first run: name the migration "init"
-npm run db:seed                 # loads the catalogue from ../car-configurator/src/data
+npm run db:seed                 # loads the catalogue from ../frontend/src/data
+ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='at-least-12-characters' npm run admin:create   # your admin login
 npm run start:dev               # http://localhost:4000/api/v1  ·  docs: http://localhost:4000/docs
 npm run worker:dev              # second terminal: AI job worker
 ```
 
-Frontend: set `NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1` in `car-configurator/.env.local`.
+Frontend: set `NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1` in `frontend/.env.local`.
 
 ## Folder layout
 
