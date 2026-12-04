@@ -1,0 +1,383 @@
+// MODIFIED database schema. Mirrors docs/03-data-model.md in car-configurator.
+// Money is integer INR everywhere.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BodyType {
+  sedan
+  suv
+  coupe
+}
+
+enum PublishStatus {
+  draft
+  published
+  archived
+}
+
+enum Support {
+  replace
+  attach
+  material
+  none
+}
+
+enum Slot {
+  wheels
+  spoiler
+  frontBumper
+  rearBumper
+  diffuser
+  sideSkirts
+  grille
+  mirrors
+  headlights
+  taillights
+  roof
+  exhaust
+  carbonTrim
+  interior
+}
+
+enum PreferredContact {
+  phone
+  email
+  whatsapp
+}
+
+enum EnquiryStatus {
+  new
+  contacted
+  quoted
+  won
+  lost
+  spam
+}
+
+enum UploadKind {
+  identify_photo
+  visualize_photo
+  asset_model
+  vehicle_photo
+}
+
+enum AiJobKind {
+  identify
+  visualize
+}
+
+enum AiJobStatus {
+  queued
+  running
+  succeeded
+  failed
+}
+
+enum AdminRole {
+  admin
+  staff
+}
+
+// ---------------------------------------------------------------- Catalogue
+
+model Brand {
+  id          String    @id
+  name        String
+  tagline     String    @default("")
+  accentColor String    @default("#ffffff") @map("accent_color")
+  sortOrder   Int       @default(0) @map("sort_order")
+  vehicles    Vehicle[]
+
+  @@map("brand")
+}
+
+model Vehicle {
+  id                String        @id
+  brandId           String        @map("brand_id")
+  model             String
+  body              BodyType
+  defaultGeneration String        @map("default_generation")
+  basePrice         Int           @map("base_price")
+  power             String        @default("")
+  assetId           String        @map("asset_id")
+  photoUrl          String?       @map("photo_url")
+  photoCredit       Json?         @map("photo_credit")
+  status            PublishStatus @default(draft)
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  brand       Brand        @relation(fields: [brandId], references: [id])
+  asset       VehicleAsset @relation(fields: [assetId], references: [id])
+  generations Generation[]
+  builds      Build[]
+  aiJobs      AiJob[]
+
+  @@index([brandId, status])
+  @@map("vehicle")
+}
+
+model Generation {
+  id        String  @id @default(uuid()) @db.Uuid
+  vehicleId String  @map("vehicle_id")
+  code      String
+  label     String
+  yearFrom  Int     @map("year_from")
+  yearTo    Int?    @map("year_to")
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@unique([vehicleId, code])
+  @@map("generation")
+}
+
+model VehicleAsset {
+  id             String   @id
+  label          String
+  modelUrl       String   @map("model_url")
+  fileSizeBytes  Int?     @map("file_size_bytes")
+  gpuTextureMb   Decimal? @map("gpu_texture_mb") @db.Decimal(8, 1)
+  standIn        Boolean  @default(false) @map("stand_in")
+  /// Same shape as VehicleAssetConfig in the frontend (wheels, attachments, surfaces, doors, cabin...).
+  config         Json
+  credit         String   @default("")
+  licence        String   @default("")
+  licenceChecked Boolean  @default(false) @map("licence_checked")
+
+  vehicles Vehicle[]
+  supports AssetSupport[]
+
+  @@map("vehicle_asset")
+}
+
+model AssetSupport {
+  assetId   String       @map("asset_id")
+  component String
+  support   Support
+  note      String?
+  asset     VehicleAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@id([assetId, component])
+  @@map("asset_support")
+}
+
+model Category {
+  id        String    @id
+  name      String
+  blurb     String    @default("")
+  sortOrder Int       @default(0) @map("sort_order")
+  products  Product[]
+
+  @@map("category")
+}
+
+model Product {
+  id              String        @id
+  categoryId      String        @map("category_id")
+  slot            Slot
+  component       String
+  name            String
+  description     String        @default("")
+  price           Int
+  /// How the viewer realises the part: {kind:'wheels', model} | {kind:'attach', ...} | {kind:'material', ...} | {kind:'interior', set}
+  impl            Json
+  thumb           Json?
+  defaultFinishId String?       @map("default_finish_id")
+  status          PublishStatus @default(draft)
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  category   Category    @relation(fields: [categoryId], references: [id])
+  finishes   Finish[]
+  buildItems BuildItem[]
+
+  @@index([categoryId, slot, status])
+  @@map("product")
+}
+
+model Finish {
+  id        String
+  productId String   @map("product_id")
+  name      String
+  color     String
+  metalness Decimal  @db.Decimal(4, 3)
+  roughness Decimal  @db.Decimal(4, 3)
+  clearcoat Decimal? @db.Decimal(4, 3)
+  price     Int      @default(0)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([productId, id])
+  @@map("finish")
+}
+
+model Paint {
+  id                 String   @id
+  name               String
+  color              String
+  metalness          Decimal  @db.Decimal(4, 3)
+  roughness          Decimal  @db.Decimal(4, 3)
+  clearcoat          Decimal  @default(0) @db.Decimal(4, 3)
+  clearcoatRoughness Decimal? @map("clearcoat_roughness") @db.Decimal(4, 3)
+  price              Int      @default(0)
+  sortOrder          Int      @default(0) @map("sort_order")
+
+  @@map("paint")
+}
+
+// ---------------------------------------------------------------- Builds and leads
+
+model Build {
+  id             String    @id @default(uuid()) @db.Uuid
+  shareCode      String    @unique @map("share_code")
+  editTokenHash  String    @map("edit_token_hash")
+  vehicleId      String    @map("vehicle_id")
+  generationCode String?   @map("generation_code")
+  year           Int?
+  /// {id, color?, finish?}
+  paint          Json
+  total          Int
+  priceVersion   Int       @default(1) @map("price_version")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  expiresAt      DateTime? @map("expires_at")
+
+  vehicle   Vehicle     @relation(fields: [vehicleId], references: [id])
+  items     BuildItem[]
+  enquiries Enquiry[]
+
+  @@map("build")
+}
+
+model BuildItem {
+  buildId   String  @map("build_id") @db.Uuid
+  slot      Slot
+  productId String  @map("product_id")
+  finishId  String? @map("finish_id")
+  unitPrice Int     @map("unit_price")
+  build     Build   @relation(fields: [buildId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id])
+
+  @@id([buildId, slot])
+  @@map("build_item")
+}
+
+model Enquiry {
+  id               String            @id @default(uuid()) @db.Uuid
+  reference        String            @unique
+  buildId          String?           @map("build_id") @db.Uuid
+  buildSnapshot    Json?             @map("build_snapshot")
+  name             String
+  email            String?
+  phone            String?
+  city             String?
+  preferredContact PreferredContact? @map("preferred_contact")
+  message          String?
+  consentMarketing Boolean           @default(false) @map("consent_marketing")
+  consentAt        DateTime?         @map("consent_at")
+  source           String            @default("configurator")
+  utm              Json?
+  status           EnquiryStatus     @default(new)
+  assignedToId     String?           @map("assigned_to") @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  build      Build?        @relation(fields: [buildId], references: [id], onDelete: SetNull)
+  assignedTo AdminUser?    @relation("EnquiryAssignee", fields: [assignedToId], references: [id])
+  notes      EnquiryNote[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@map("enquiry")
+}
+
+model EnquiryNote {
+  id        String    @id @default(uuid()) @db.Uuid
+  enquiryId String    @map("enquiry_id") @db.Uuid
+  authorId  String    @map("author_id") @db.Uuid
+  body      String
+  createdAt DateTime  @default(now()) @map("created_at")
+  enquiry   Enquiry   @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  author    AdminUser @relation(fields: [authorId], references: [id])
+
+  @@map("enquiry_note")
+}
+
+// ---------------------------------------------------------------- Uploads, AI and admin
+
+model Upload {
+  id          String     @id @default(uuid()) @db.Uuid
+  kind        UploadKind
+  storageKey  String     @map("storage_key")
+  mediaType   String     @map("media_type")
+  sizeBytes   Int        @map("size_bytes")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  expiresAt   DateTime?  @map("expires_at")
+
+  @@map("upload")
+}
+
+model AiJob {
+  id                String      @id @default(uuid()) @db.Uuid
+  kind              AiJobKind
+  status            AiJobStatus @default(queued)
+  input             Json
+  result            Json?
+  provider          String?
+  model             String?
+  costUsd           Decimal?    @map("cost_usd") @db.Decimal(10, 4)
+  errorCode         String?     @map("error_code")
+  clientFingerprint String?     @map("client_fingerprint")
+  vehicleId         String?     @map("vehicle_id")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  finishedAt        DateTime?   @map("finished_at")
+  vehicle           Vehicle?    @relation(fields: [vehicleId], references: [id])
+
+  @@index([status, createdAt])
+  @@map("ai_job")
+}
+
+model AdminUser {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  name         String
+  passwordHash String    @map("password_hash")
+  role         AdminRole @default(staff)
+  lastLoginAt  DateTime? @map("last_login_at")
+  disabled     Boolean   @default(false)
+
+  refreshTokens    RefreshToken[]
+  notes            EnquiryNote[]
+  assignedEnquiries Enquiry[]     @relation("EnquiryAssignee")
+  auditEntries     AuditLog[]
+
+  @@map("admin_user")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  user      AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_token")
+}
+
+model AuditLog {
+  id        String     @id @default(uuid()) @db.Uuid
+  actorId   String?    @map("actor_id") @db.Uuid
+  action    String
+  entity    String
+  entityId  String     @map("entity_id")
+  before    Json?
+  after     Json?
+  createdAt DateTime   @default(now()) @map("created_at")
+  actor     AdminUser? @relation(fields: [actorId], references: [id])
+
+  @@map("audit_log")
+}

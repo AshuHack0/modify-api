@@ -1,0 +1,15 @@
+# Local development only: PostgreSQL 16 and Redis 7.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: modified
+      POSTGRES_PASSWORD: modified
+      POSTGRES_DB: modified
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+volumes:
+  pgdata:
